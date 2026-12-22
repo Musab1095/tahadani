@@ -98,25 +98,24 @@ peer.on('open',()=>{const c=peer.connect('tahadani-'+code,{reliable:true});wire(
 function draw(){let used=[];try{used=JSON.parse(localStorage.used||'[]')}catch(e){}
 let free=Q.map((_,i)=>i).filter(i=>!used.includes(i));if(free.length<20){used=[];free=Q.map((_,i)=>i)}
 const p=mix(free).slice(0,20);try{localStorage.used=JSON.stringify(used.concat(p))}catch(e){}return p.map(i=>Q[i])}
-const PLAN='qqqpqqtqqoqqqm';
+const PLAN='nspcthomsnch';
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function quiz(q,a){const o=new Set([a]);while(o.size<4)o.add(a+rnd(-6,6));return{q,a,o:mix([...o])}}
+function make(k){if(k=='n')return mix([...Array(16)].map((_,i)=>i+1));
+if(k=='c'){const [a,b]=mix([['😀','😃'],['🌕','🌝'],['🕐','🕑'],['🍎','🍅']])[0];const g=Array(25).fill(a),i=rnd(0,24);g[i]=b;return{g,i}}
+if(k=='h'){const a=rnd(6,15),b=rnd(3,9),c=rnd(5,30);return quiz(`${a} × ${b} − ${c} = ؟`,a*b-c)}
+const x=rnd(2,9),d=rnd(2,6),t=rnd(0,2),s=[x];for(let i=1;i<6;i++)s.push(t==0?s[i-1]+d:t==1?s[i-1]+d+i:s[i-1]*2+d-3);return quiz(s.slice(0,5).join(' ، ')+' ، ؟',s[5])}
 const PV=['الإيد الواحدة ما بتصفق','الجمل ما بشوف عوجة رقبته','من خلى عادته قلت سعادته','القلم ما بزيل بلم'];
-function start(){G={names:G.names,s:[0,0],r:0,n:0,qs:draw(),tie:false};next()}
+function start(){G={names:G.names,s:[0,0],r:0,tie:false};next()}
 function fromGuest(d){if(d.t=='hi'){G={names:[me,String(d.name).slice(0,14)]};start()}else if(d.t=='a')answer(1,d.r,d.i);else if(d.t=='done')done(1,d.r);else if(d.t=='tap')tap(1,d.r,d.n)}
-function next(){stop();const k=G.tie?'q':PLAN[G.r];G.r++;G.lock=false;G.k=k;
-if(k=='q'){const two=G.tie?Array(2).fill(mix(HARD)[0]):[G.qs[G.n*2],G.qs[G.n*2+1]];G.n++;
-G.cur=two.map(q=>{const o=mix(q.slice(1));return{q:q[0],o,c:o.indexOf(q[1])}});G.a=[null,null];G.at=[0,0];
-const msg=p=>({t:'q',r:G.r,n:G.n,q:G.cur[p].q,o:G.cur[p].o,names:G.names,s:G.s,tie:G.tie});con.send(msg(1));show(msg(0))}
-else{let data;if(k=='p'){data=[0,1,2,3,4,5,6,7,8];do data=mix(data);while(data.every((x,i)=>x==i));timer=setTimeout(()=>finish(null),90000)}
-if(k=='o'){const s=mix(PV)[0].split(' ');let x;do x=mix(s);while(x.join()==s.join());data={s,x}}
-if(k=='m')data=mix(['🌴','🐪','⚽','🫖','⛵','🌙']).slice(0,5);G.taps=[0,0];
-const m={t:'g',k,r:G.r,data,names:G.names,s:G.s};con.send(m);game(m)}}
-function answer(p,r,i){if(G.lock||G.k!='q'||r!==G.r||G.a[p]!==null)return;G.a[p]=i;G.at[p]=Date.now();if(G.a[0]!==null&&G.a[1]!==null)reveal()}
-function reveal(){G.lock=true;const ok=[0,1].map(p=>G.a[p]===G.cur[p].c);ok.forEach((x,p)=>x&&(G.s[p]+=3));
-const m=p=>({t:'res',c:G.cur[p].c,i:G.a[p],s:G.s});con.send(m(1));result(m(0));
-timer=setTimeout(()=>{if(G.tie&&(ok[0]||ok[1]))return end(ok[0]&&ok[1]?(G.at[0]<G.at[1]?0:1):ok[0]?0:1);advance()},2000)}
-function advance(){if(!G.tie&&G.r>=PLAN.length){if(G.s[0]!=G.s[1])return end(G.s[0]>G.s[1]?0:1);G.tie=true}next()}
+function next(){stop();const k=G.tie?'h':PLAN[G.r];G.r++;G.lock=false;G.k=k;G.taps=[0,0];let data;
+if(k=='p'){data=[0,1,2,3,4,5,6,7,8];do data=mix(data);while(data.every((x,i)=>x==i));}
+else if(k=='o'){const s=mix(PV)[0].split(' ');let x;do x=mix(s);while(x.join()==s.join());data={s,x}}
+else if(k=='m')data=mix(['🌴','🐪','⚽','🫖','⛵','🌙']).slice(0,5);else if(k!='t')data=make(k);
+const m={t:'g',k,r:G.r,data,names:G.names,s:G.s,tie:G.tie};con.send(m);game(m)}
+function advance(){if(G.tie)return next();if(G.r>=PLAN.length){if(G.s[0]!=G.s[1])return end(G.s[0]>G.s[1]?0:1);G.tie=true}next()}
 function done(p,r){if(G.k!='q'&&r===G.r)finish(p)}
-function finish(w){if(G.lock)return;G.lock=true;stop();if(w!==null)G.s[w]+=5;const m={t:'gend',w:w===null?null:G.names[w],s:G.s};con.send(m);gend(m);timer=setTimeout(advance,3000)}
+function finish(w){if(G.lock)return;G.lock=true;stop();if(w!==null)G.s[w]+=5;const m={t:'gend',w:w===null?null:G.names[w],s:G.s};con.send(m);gend(m);timer=setTimeout(()=>G.tie&&w!==null?end(w):advance(),3000)}
 function tap(p,r,n){if(G.lock||G.k!='t'||r!==G.r)return;G.taps[p]+=Math.min(n,5);const d=G.taps[0]-G.taps[1];con.send({t:'rope',d});rope(d);if(Math.abs(d)>=15)finish(d>0?0:1)}
 function end(w){const m={t:'end',w:G.names[w],names:G.names,s:G.s};con.send(m);over(m)}
 let R,S={},pend=0;
@@ -127,13 +126,19 @@ function pick(i){document.querySelectorAll('.o').forEach((b,j)=>{b.disabled=true
 function result(m){document.querySelectorAll('.o').forEach((b,j)=>{b.disabled=true;if(j==m.c)b.className='o ok';else if(j===m.i)b.className='o no'});$('#sc').innerHTML=score(R.names,m.s);beep(m.i===m.c)}
 function win(){S.off=true;host?done(0,R.r):con.send({t:'done',r:R.r})}
 function game(m){R=m;stop_tick();pend=0;const k=m.k,d=m.data;S={off:false,sel:null,got:[],t:d&&d.slice?d.slice():[]};
-const title={p:'ركّب الصورة: اضغط قطعتين لتبديلهما',t:'شد الحبل: اضغط بأسرع ما عندك',o:'رتّب المثل',m:'احفظ الترتيب'}[k];
-v.innerHTML=head(m,title+' (5 نقاط للأسرع)')+'<div id="g"></div><h3 id="x"></h3>';
-if(k=='p'){let t=90;tick=setInterval(()=>$('#x').textContent='⏱ '+Math.max(0,--t),1000);puzzle()}
+const title={p:'ركّب الصورة: اضغط قطعتين لتبديلهما',t:'شد الحبل: اضغط بأسرع ما عندك',o:'رتّب المثل',m:'احفظ الترتيب',n:'اضغط الأرقام من 1 إلى 16',c:'اكتشف المختلف',h:'حساب سريع',s:'اكمل التسلسل'}[k];
+v.innerHTML=head(m,(m.tie?'كسر التعادل: ':'الجولة '+((m.r-1)%12+1)+' من 12: ')+title+' (5 نقاط للأسرع)')+'<div id="g"></div><h3 id="x"></h3>';
+if(k=='p')puzzle();
 if(k=='t'){$('#g').innerHTML='<div style="direction:ltr;height:22px;background:#d7261e;border-radius:11px;overflow:hidden"><div id="rp" style="height:100%;width:50%;background:#ffc400"></div></div><p>الأصفر أنت</p><button style="padding:40px;font-size:28px;touch-action:manipulation" onclick="pull()">💪 اسحب</button>';
 tick=setInterval(()=>{if(pend){host?tap(0,R.r,pend):con.send({t:'tap',r:R.r,n:pend});pend=0}},200)}
 if(k=='o')words();
+const grid=(n,h)=>`<div style="direction:ltr;display:grid;grid-template-columns:repeat(${n},1fr);gap:4px">${h}</div>`;
+if(k=='n'){S.next=1;$('#g').innerHTML=grid(4,d.map(x=>`<button class="alt" onclick="num(this,${x})">${x}</button>`).join(''))}
+if(k=='c')$('#g').innerHTML=grid(5,d.g.map((x,i)=>`<button class="alt" style="padding:8px 0;font-size:26px" onclick="guess(${i==d.i})">${x}</button>`).join(''));
+if(k=='h'||k=='s')$('#g').innerHTML=`<h2 dir="${k=='s'?'rtl':'ltr'}">${d.q}</h2>`+d.o.map(x=>`<button class="alt" onclick="guess(${x==d.a})">${x}</button>`).join('');
 if(k=='m'){$('#g').innerHTML=`<p style="font-size:40px">${d.join(' ')}</p>`;timer2=setTimeout(memo,4000)}}
+function num(b,x){if(S.off||x!==S.next)return;b.className='ok';if(++S.next>16)win()}
+function guess(ok){if(S.off||Date.now()<S.wait)return;if(ok)return win();S.wait=Date.now()+3000;beep(0);$('#x').textContent='غلط! انتظر 3 ثواني'}
 function puzzle(){const url=getComputedStyle(document.body,'::before').backgroundImage.replace(/"/g,"'");
 $('#g').innerHTML='<div style="direction:ltr;display:grid;grid-template-columns:repeat(3,1fr);gap:3px">'+S.t.map((x,i)=>`<div onclick="swap(${i})" style="aspect-ratio:16/9;background-image:${url};background-size:300% 300%;background-position:${x%3*50}% ${(x/3|0)*50}%;outline:${S.sel===i?'3px solid #ffc400':'0'}"></div>`).join('')+'</div>'}
 function swap(i){if(S.off)return;if(S.sel===null)S.sel=i;else{[S.t[i],S.t[S.sel]]=[S.t[S.sel],S.t[i]];S.sel=null}puzzle();if(S.t.every((x,j)=>x==j))win()}
