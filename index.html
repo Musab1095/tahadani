@@ -82,10 +82,11 @@ let peer,con,host,me='',G,timer,tick,AC;
 const mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
 function beep(ok){try{AC=AC||new AudioContext();(ok?[523,659,784]:[220,150]).forEach((f,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=.15;o.connect(g).connect(AC.destination);o.start(AC.currentTime+i*.12);o.stop(AC.currentTime+i*.12+.12)})}catch(e){}}
 function stop(){clearTimeout(timer);clearInterval(tick)}
-function home(msg=''){stop();const p=peer;peer=con=null;p&&p.destroy();v.innerHTML=`<p>${msg}</p><input id="n" maxlength="14" placeholder="اكتب اسمك" value="${esc(me)}"><button onclick="create()">إنشاء غرفة</button><input id="c" maxlength="5" placeholder="كود الغرفة"><button class="alt" onclick="join()">دخول الغرفة</button>`}
+let ended=false;
+function home(msg=''){ended=false;stop();const p=peer;peer=con=null;p&&p.destroy();v.innerHTML=`<p>${msg}</p><input id="n" maxlength="14" placeholder="اكتب اسمك" value="${esc(me)}"><button onclick="create()">إنشاء غرفة</button><input id="c" maxlength="5" placeholder="كود الغرفة"><button class="alt" onclick="join()">دخول الغرفة</button>`}
 const name=()=>me=$('#n').value.trim()||'لاعب';
 const back=`<button class="alt" onclick="home()">إلغاء والرجوع للرئيسية</button>`;
-function wire(c){con=c;c.on('data',d=>host?fromGuest(d):fromHost(d));c.on('close',()=>{if(con===c)home('انقطع اتصال خصمك')})}
+function wire(c){con=c;c.on('data',d=>host?fromGuest(d):fromHost(d));c.on('close',()=>{if(con===c&&!ended)home('انقطع اتصال خصمك')})}
 function fail(){home('تعذر الاتصال. تأكد من الكود والإنترنت')}
 function create(){name();beep(1);host=true;const code=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X');
 v.innerHTML='جاري إنشاء الغرفة…'+back;peer=new Peer('tahadani-'+code);peer.on('error',fail);
@@ -97,27 +98,55 @@ peer.on('open',()=>{const c=peer.connect('tahadani-'+code,{reliable:true});wire(
 function draw(){let used=[];try{used=JSON.parse(localStorage.used||'[]')}catch(e){}
 let free=Q.map((_,i)=>i).filter(i=>!used.includes(i));if(free.length<20){used=[];free=Q.map((_,i)=>i)}
 const p=mix(free).slice(0,20);try{localStorage.used=JSON.stringify(used.concat(p))}catch(e){}return p.map(i=>Q[i])}
-function start(){G={names:[me,G?G.names[1]:''],s:[0,0],r:0,qs:draw(),tie:false};next()}
-function fromGuest(d){if(d.t=='hi'){G=null;const n=String(d.name).slice(0,14);G={names:[me,n]};start()}else if(d.t=='a')answer(1,d.r,d.i);else if(d.t=='again'&&G.over)start()}
-function next(){stop();G.r++;const two=G.tie?Array(2).fill(mix(HARD)[0]):[G.qs[(G.r-1)*2],G.qs[(G.r-1)*2+1]];
-G.cur=two.map(q=>{const o=mix(q.slice(1));return{q:q[0],o,c:o.indexOf(q[1])}});G.a=[null,null];G.at=[0,0];G.lock=false;
-const msg=p=>({t:'q',r:G.r,q:G.cur[p].q,o:G.cur[p].o,names:G.names,s:G.s,p,tie:G.tie});
-con.send(msg(1));show(msg(0));timer=setTimeout(reveal,10500)}
-function answer(p,r,i){if(G.lock||r!==G.r||G.a[p]!==null)return;G.a[p]=i;G.at[p]=Date.now();if(G.a[0]!==null&&G.a[1]!==null)reveal()}
-function reveal(){if(G.lock)return;G.lock=true;stop();const ok=[0,1].map(p=>G.a[p]===G.cur[p].c);ok.forEach((x,p)=>x&&(G.s[p]+=3));
+const PLAN='qqqpqqtqqoqqqm';
+const PV=['الإيد الواحدة ما بتصفق','الجمل ما بشوف عوجة رقبته','من خلى عادته قلت سعادته','القلم ما بزيل بلم'];
+function start(){G={names:G.names,s:[0,0],r:0,n:0,qs:draw(),tie:false};next()}
+function fromGuest(d){if(d.t=='hi'){G={names:[me,String(d.name).slice(0,14)]};start()}else if(d.t=='a')answer(1,d.r,d.i);else if(d.t=='done')done(1,d.r);else if(d.t=='tap')tap(1,d.r,d.n)}
+function next(){stop();const k=G.tie?'q':PLAN[G.r];G.r++;G.lock=false;G.k=k;
+if(k=='q'){const two=G.tie?Array(2).fill(mix(HARD)[0]):[G.qs[G.n*2],G.qs[G.n*2+1]];G.n++;
+G.cur=two.map(q=>{const o=mix(q.slice(1));return{q:q[0],o,c:o.indexOf(q[1])}});G.a=[null,null];G.at=[0,0];
+const msg=p=>({t:'q',r:G.r,n:G.n,q:G.cur[p].q,o:G.cur[p].o,names:G.names,s:G.s,tie:G.tie});con.send(msg(1));show(msg(0))}
+else{let data;if(k=='p'){data=[0,1,2,3,4,5,6,7,8];do data=mix(data);while(data.every((x,i)=>x==i));timer=setTimeout(()=>finish(null),90000)}
+if(k=='o'){const s=mix(PV)[0].split(' ');let x;do x=mix(s);while(x.join()==s.join());data={s,x}}
+if(k=='m')data=mix(['🌴','🐪','⚽','🫖','⛵','🌙']).slice(0,5);G.taps=[0,0];
+const m={t:'g',k,r:G.r,data,names:G.names,s:G.s};con.send(m);game(m)}}
+function answer(p,r,i){if(G.lock||G.k!='q'||r!==G.r||G.a[p]!==null)return;G.a[p]=i;G.at[p]=Date.now();if(G.a[0]!==null&&G.a[1]!==null)reveal()}
+function reveal(){G.lock=true;const ok=[0,1].map(p=>G.a[p]===G.cur[p].c);ok.forEach((x,p)=>x&&(G.s[p]+=3));
 const m=p=>({t:'res',c:G.cur[p].c,i:G.a[p],s:G.s});con.send(m(1));result(m(0));
-timer=setTimeout(()=>{if(G.tie){if(ok[0]||ok[1])return end(ok[0]&&ok[1]?(G.at[0]<G.at[1]?0:1):ok[0]?0:1)}
-else if(G.r>=10){if(G.s[0]!=G.s[1])return end(G.s[0]>G.s[1]?0:1);G.tie=true}next()},2000)}
-function end(w){G.over=true;const m={t:'end',w:G.names[w],names:G.names,s:G.s};con.send(m);over(m)}
-let R;
+timer=setTimeout(()=>{if(G.tie&&(ok[0]||ok[1]))return end(ok[0]&&ok[1]?(G.at[0]<G.at[1]?0:1):ok[0]?0:1);advance()},2000)}
+function advance(){if(!G.tie&&G.r>=PLAN.length){if(G.s[0]!=G.s[1])return end(G.s[0]>G.s[1]?0:1);G.tie=true}next()}
+function done(p,r){if(G.k!='q'&&r===G.r)finish(p)}
+function finish(w){if(G.lock)return;G.lock=true;stop();if(w!==null)G.s[w]+=5;const m={t:'gend',w:w===null?null:G.names[w],s:G.s};con.send(m);gend(m);timer=setTimeout(advance,3000)}
+function tap(p,r,n){if(G.lock||G.k!='t'||r!==G.r)return;G.taps[p]+=Math.min(n,5);const d=G.taps[0]-G.taps[1];con.send({t:'rope',d});rope(d);if(Math.abs(d)>=15)finish(d>0?0:1)}
+function end(w){const m={t:'end',w:G.names[w],names:G.names,s:G.s};con.send(m);over(m)}
+let R,S={},pend=0;
 const score=(n,s)=>`<b>${esc(n[0])}: ${s[0]}</b> | <b>${esc(n[1])}: ${s[1]}</b>`;
-function show(m){R=m;stop_tick();let t=10;v.innerHTML=`<div id="sc">${score(m.names,m.s)}</div><p>${m.tie?'سؤال كسر التعادل':'السؤال '+m.r+' من 10'}، الزمن <b id="t">10</b></p><h2>${esc(m.q)}</h2>`+m.o.map((o,i)=>`<button class="alt o" onclick="pick(${i})">${esc(o)}</button>`).join('');
-tick=setInterval(()=>{$('#t')&&($('#t').textContent=Math.max(0,--t))},1000)}
-function stop_tick(){clearInterval(tick)}
+const head=(m,t)=>`<div id="sc">${score(m.names,m.s)}</div><p>${t}</p>`;
+function show(m){R=m;v.innerHTML=head(m,m.tie?'سؤال كسر التعادل':'السؤال '+m.n+' من 10')+`<h2>${esc(m.q)}</h2>`+m.o.map((o,i)=>`<button class="alt o" onclick="pick(${i})">${esc(o)}</button>`).join('')}
 function pick(i){document.querySelectorAll('.o').forEach((b,j)=>{b.disabled=true;if(i==j)b.className='o'});host?answer(0,R.r,i):con.send({t:'a',r:R.r,i})}
-function result(m){stop_tick();document.querySelectorAll('.o').forEach((b,j)=>{b.disabled=true;if(j==m.c)b.className='o ok';else if(j===m.i)b.className='o no'});$('#sc').innerHTML=score(R.names,m.s);beep(m.i===m.c)}
-function over(m){stop_tick();beep(1);v.innerHTML=`<h1>🏆 الفائز: ${esc(m.w)}</h1><p>${score(m.names,m.s)}</p><button onclick="again()">إعادة التحدي</button>${back}`}
-function again(){host?start():(con.send({t:'again'}),v.innerHTML='في انتظار صاحب الغرفة…'+back)}
-function fromHost(d){d.t=='q'?show(d):d.t=='res'?result(d):over(d)}
+function result(m){document.querySelectorAll('.o').forEach((b,j)=>{b.disabled=true;if(j==m.c)b.className='o ok';else if(j===m.i)b.className='o no'});$('#sc').innerHTML=score(R.names,m.s);beep(m.i===m.c)}
+function win(){S.off=true;host?done(0,R.r):con.send({t:'done',r:R.r})}
+function game(m){R=m;stop_tick();pend=0;const k=m.k,d=m.data;S={off:false,sel:null,got:[],t:d&&d.slice?d.slice():[]};
+const title={p:'ركّب الصورة: اضغط قطعتين لتبديلهما',t:'شد الحبل: اضغط بأسرع ما عندك',o:'رتّب المثل',m:'احفظ الترتيب'}[k];
+v.innerHTML=head(m,title+' (5 نقاط للأسرع)')+'<div id="g"></div><h3 id="x"></h3>';
+if(k=='p'){let t=90;tick=setInterval(()=>$('#x').textContent='⏱ '+Math.max(0,--t),1000);puzzle()}
+if(k=='t'){$('#g').innerHTML='<div style="direction:ltr;height:22px;background:#d7261e;border-radius:11px;overflow:hidden"><div id="rp" style="height:100%;width:50%;background:#ffc400"></div></div><p>الأصفر أنت</p><button style="padding:40px;font-size:28px;touch-action:manipulation" onclick="pull()">💪 اسحب</button>';
+tick=setInterval(()=>{if(pend){host?tap(0,R.r,pend):con.send({t:'tap',r:R.r,n:pend});pend=0}},200)}
+if(k=='o')words();
+if(k=='m'){$('#g').innerHTML=`<p style="font-size:40px">${d.join(' ')}</p>`;timer2=setTimeout(memo,4000)}}
+function puzzle(){const url=getComputedStyle(document.body,'::before').backgroundImage.replace(/"/g,"'");
+$('#g').innerHTML='<div style="direction:ltr;display:grid;grid-template-columns:repeat(3,1fr);gap:3px">'+S.t.map((x,i)=>`<div onclick="swap(${i})" style="aspect-ratio:16/9;background-image:${url};background-size:300% 300%;background-position:${x%3*50}% ${(x/3|0)*50}%;outline:${S.sel===i?'3px solid #ffc400':'0'}"></div>`).join('')+'</div>'}
+function swap(i){if(S.off)return;if(S.sel===null)S.sel=i;else{[S.t[i],S.t[S.sel]]=[S.t[S.sel],S.t[i]];S.sel=null}puzzle();if(S.t.every((x,j)=>x==j))win()}
+function pull(){if(!S.off)pend++}
+function rope(d){const e=$('#rp');if(e)e.style.width=Math.max(0,Math.min(100,50+(host?d:-d)*50/15))+'%'}
+function words(){$('#g').innerHTML=`<h2>${S.got.map(i=>R.data.x[i]).join(' ')||'…'}</h2>`+R.data.x.map((w,i)=>S.got.includes(i)?'':`<button class="alt" onclick="word(${i})">${w}</button>`).join('')}
+function word(i){if(S.off)return;S.got.push(i);words();if(S.got.length==R.data.x.length){if(S.got.map(j=>R.data.x[j]).join(' ')==R.data.s.join(' '))win();else{beep(0);S.got=[];words()}}}
+let timer2;
+function memo(){if(!R||R.k!='m'||S.off||!$('#g'))return;S.got=[];$('#g').innerHTML='<p>أعد الترتيب</p>'+mix(R.data).map(e=>`<button class="alt" onclick="emo('${e}')">${e}</button>`).join('')}
+function emo(e){if(S.off)return;if(e!==R.data[S.got.length]){beep(0);S.got=[];$('#x').textContent='غلط، ابدأ من الأول';return}S.got.push(e);$('#x').textContent=S.got.join(' ');if(S.got.length==5)win()}
+function gend(m){stop_tick();clearTimeout(timer2);S.off=true;$('#sc').innerHTML=score(R.names,m.s);$('#x').textContent=m.w?'الفائز بالجولة: '+m.w:'انتهى الزمن';beep(!!m.w)}
+function stop_tick(){clearInterval(tick)}
+function over(m){stop();clearTimeout(timer2);ended=true;beep(1);v.innerHTML=`<h1>انتهى التحدي</h1><h2>🏆 الفائز: ${esc(m.w)}</h2><p>${score(m.names,m.s)}</p>${back.replace('إلغاء والرجوع للرئيسية','الرجوع للرئيسية')}`}
+function fromHost(d){({q:show,res:result,g:game,rope:x=>rope(x.d),gend,end:over})[d.t](d)}
 home();
 </script></body></html>
